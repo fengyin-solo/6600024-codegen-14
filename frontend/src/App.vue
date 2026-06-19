@@ -35,9 +35,35 @@
         <NodeTree />
       </aside>
 
-      <!-- 中央区域: 仪表盘 -->
+      <!-- 中央区域: 仪表盘 / 收藏工作台 -->
       <main class="center-panel">
-        <DataDashboard />
+        <el-tabs v-model="activeTab" class="center-tabs">
+          <el-tab-pane name="dashboard">
+            <template #label>
+              <span class="tab-label">
+                <el-icon><Monitor /></el-icon>
+                实时仪表盘
+              </span>
+            </template>
+            <DataDashboard />
+          </el-tab-pane>
+          <el-tab-pane name="favorites">
+            <template #label>
+              <span class="tab-label">
+                <el-icon><Star /></el-icon>
+                节点收藏工作台
+                <el-badge
+                  v-if="store.favoritesCount > 0"
+                  :value="store.favoritesCount"
+                  :max="99"
+                  type="warning"
+                  class="tab-badge"
+                />
+              </span>
+            </template>
+            <FavoriteWorkbench />
+          </el-tab-pane>
+        </el-tabs>
       </main>
 
       <!-- 右侧面板: 报警列表 -->
@@ -105,15 +131,17 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Monitor, Bell, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+import { Monitor, Bell, CircleCheck, CircleClose, Star } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useOpcuaStore } from './store/opcua'
 import NodeTree from './components/NodeTree.vue'
 import DataDashboard from './components/DataDashboard.vue'
+import FavoriteWorkbench from './components/FavoriteWorkbench.vue'
 import type { AlarmEvent } from './types'
 
 const store = useOpcuaStore()
 const updateTimer = ref<number | null>(null)
+const activeTab = ref<'dashboard' | 'favorites'>('dashboard')
 
 const criticalCount = computed(() =>
   store.alarms.filter(a => a.severity === 'Critical' && !a.acknowledged).length
@@ -240,6 +268,60 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   background: #0f172a;
+}
+
+.center-tabs {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.center-tabs :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 12px;
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom: 1px solid rgba(71, 85, 105, 0.5);
+}
+
+.center-tabs :deep(.el-tabs__nav-wrap::after) {
+  display: none;
+}
+
+.center-tabs :deep(.el-tabs__item) {
+  color: #94a3b8;
+  height: 42px;
+  font-size: 14px;
+}
+
+.center-tabs :deep(.el-tabs__item.is-active) {
+  color: #22d3ee;
+}
+
+.center-tabs :deep(.el-tabs__item:hover) {
+  color: #67e8f9;
+}
+
+.center-tabs :deep(.el-tabs__active-bar) {
+  background: linear-gradient(90deg, #06b6d4, #22d3ee);
+}
+
+.center-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  overflow: hidden;
+}
+
+.center-tabs :deep(.el-tab-pane) {
+  height: 100%;
+}
+
+.tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-badge {
+  margin-left: 4px;
 }
 
 .right-panel {

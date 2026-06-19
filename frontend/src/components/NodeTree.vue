@@ -16,8 +16,8 @@
       @node-click="handleNodeClick"
       class="dark-tree"
     >
-      <template #default="{ node, data }">
-        <span class="custom-tree-node">
+      <template #default="{ node, data }: { node: any; data: OPCUANode } = { node: {}, data: {} as OPCUANode }">
+        <span class="custom-tree-node" v-if="data && data.id">
           <el-icon v-if="data.type === 'Object'" class="text-yellow-400">
             <Folder />
           </el-icon>
@@ -36,6 +36,15 @@
           <span v-if="data.type === 'Variable' && data.value !== undefined" class="node-value">
             {{ data.value }}{{ data.unit ? ' ' + data.unit : '' }}
           </span>
+          <el-icon
+            v-if="data.type === 'Variable'"
+            class="fav-star"
+            :class="store.isFavorite(data.id) ? 'fav-star-active' : 'fav-star-idle'"
+            @click.stop="handleToggleFavorite(data)"
+          >
+            <StarFilled v-if="store.isFavorite(data.id)" />
+            <Star v-else />
+          </el-icon>
         </span>
       </template>
     </el-tree>
@@ -74,6 +83,15 @@
       <div class="mt-3 flex gap-2">
         <el-button
           v-if="store.selectedNode.type === 'Variable'"
+          :type="store.isFavorite(store.selectedNode.id) ? 'warning' : 'info'"
+          :plain="!store.isFavorite(store.selectedNode.id)"
+          size="small"
+          @click="handleToggleFavorite(store.selectedNode)"
+        >
+          {{ store.isFavorite(store.selectedNode.id) ? '取消收藏' : '收藏' }}
+        </el-button>
+        <el-button
+          v-if="store.selectedNode.type === 'Variable'"
           type="primary"
           size="small"
           @click="handleSubscribe"
@@ -95,7 +113,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Folder, DataLine } from '@element-plus/icons-vue'
+import { Folder, DataLine, StarFilled, Star } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useOpcuaStore } from '../store/opcua'
 import type { OPCUANode } from '../types'
@@ -114,6 +132,16 @@ const isSubscribed = computed(() => {
 
 function handleNodeClick(data: OPCUANode) {
   store.selectNode(data)
+}
+
+function handleToggleFavorite(node: OPCUANode) {
+  if (node.type !== 'Variable') return
+  store.toggleFavorite(node)
+  if (store.isFavorite(node.id)) {
+    ElMessage.success(`已收藏: ${node.name}`)
+  } else {
+    ElMessage.info(`已取消收藏: ${node.name}`)
+  }
 }
 
 function handleSubscribe() {
@@ -166,6 +194,30 @@ function handleReadValue() {
   font-size: 12px;
   color: #67c23a;
   padding-left: 8px;
+}
+
+.fav-star {
+  cursor: pointer;
+  font-size: 15px;
+  flex-shrink: 0;
+  margin-left: 6px;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.fav-star:hover {
+  transform: scale(1.2);
+}
+
+.fav-star-active {
+  color: #facc15;
+}
+
+.fav-star-idle {
+  color: #475569;
+}
+
+.fav-star-idle:hover {
+  color: #facc15;
 }
 
 .node-detail-panel {

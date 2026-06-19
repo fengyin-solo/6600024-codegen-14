@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { OPCUANode, DataValue, AlarmEvent, SubscriptionConfig } from '../types'
+
+const FAVORITES_STORAGE_KEY = 'opcua_favorite_nodes'
 
 export const useOpcuaStore = defineStore('opcua', () => {
   // 状态
@@ -11,6 +13,35 @@ export const useOpcuaStore = defineStore('opcua', () => {
   const realTimeData = ref<Map<string, DataValue>>(new Map())
   const isConnected = ref(false)
   const dataHistory = ref<Map<string, Array<{ timestamp: number; value: number }>>>(new Map())
+
+  // 收藏节点 ID 列表（持久化到 localStorage）
+  const favoriteNodeIds = ref<string[]>(loadFavoriteNodeIds())
+
+  function loadFavoriteNodeIds(): string[] {
+    try {
+      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        return Array.isArray(parsed) ? parsed.filter(v => typeof v === 'string') : []
+      }
+    } catch (e) {
+      console.warn('读取收藏节点失败', e)
+    }
+    return []
+  }
+
+  // 收藏变更时持久化
+  watch(
+    favoriteNodeIds,
+    (val) => {
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(val))
+      } catch (e) {
+        console.warn('保存收藏节点失败', e)
+      }
+    },
+    { deep: true }
+  )
 
   // 初始化模拟节点树
   function initNodeTree() {
@@ -274,9 +305,57 @@ export const useOpcuaStore = defineStore('opcua', () => {
     isConnected.value = false
   }
 
+  // 判断节点是否已收藏
+  function isFavorite(nodeId: string): boolean {
+    return favoriteNodeIds.value.includes(nodeId)
+  }
+
+  // 切换收藏状态
+  function toggleFavorite(node: OPCUANode) {
+    if (node.type !== 'Variable') return
+    const idx = favoriteNodeIds.value.indexOf(node.id)
+    if (idx >= 0) {
+      favoriteNodeIds.value.splice(idx, 1)
+    } else {
+      favoriteNodeIds.value.push(node.id)
+    }
+  }
+
+  // 移除收藏
+  function removeFavorite(nodeId: string) {
+    const idx = favoriteNodeIds.value.indexOf(nodeId)
+    if (idx >= 0) {
+      favoriteNodeIds.value.splice(idx, 1)
+    }
+  }
+
+  // 根据 ID 查找节点
+  function findNodeById(id: string): OPCUANode | null {
+    function search(nodes: OPCUANode[]): OPCUANode | null {
+      for (const node of nodes) {
+        if (node.id === id) return node
+        if (node.children) {
+          const found = search(node.children)
+          if (found) return found
+        }
+      }
+      return null
+    }
+    return search(nodeTree.value)
+  }
+
   // 计算属性
   const activeAlarmsCount = computed(() => alarms.value.filter(a => !a.acknowledged).length)
   const criticalAlarmsCount = computed(() => alarms.value.filter(a => a.severity === 'Critical' && !a.acknowledged).length)
+
+  // 已收藏的变量节点（仅返回当前节点树中仍存在的节点）
+  const favoriteNodes = computed<OPCUANode[]>(() => {
+    return favoriteNodeIds.value
+      .map(id => findNodeById(id))
+      .filter((n): n is OPCUANode => n !== null && n.type === 'Variable')
+  })
+
+  const favoritesCount = computed(() => favoriteNodes.value.length)
 
   return {
     // 状态
@@ -287,6 +366,7 @@ export const useOpcuaStore = defineStore('opcua', () => {
     realTimeData,
     isConnected,
     dataHistory,
+    favoriteNodeIds,
     // 方法
     initNodeTree,
     simulateDataUpdate,
@@ -298,8 +378,14 @@ export const useOpcuaStore = defineStore('opcua', () => {
     connect,
     disconnect,
     getAllVariableNodes,
+    findNodeById,
+    isFavorite,
+    toggleFavorite,
+    removeFavorite,
     // 计算属性
     activeAlarmsCount,
-    criticalAlarmsCount
+    criticalAlarmsCount,
+    favoriteNodes,
+    favoritesCount
   }
 })
